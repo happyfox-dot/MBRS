@@ -21,7 +21,7 @@ scheduler_ed = torch.optim.lr_scheduler.ReduceLROnPlateau(
 )
 scheduler_d = torch.optim.lr_scheduler.ReduceLROnPlateau(
     network.opt_discriminator, mode='min', factor=0.5, patience=5, verbose=True
-)
+	)
 
 train_dataset = MBRSDataset(os.path.join(dataset_path, "train"), H, W, nums = 1000 )
 train_dataloader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=8, pin_memory=True)

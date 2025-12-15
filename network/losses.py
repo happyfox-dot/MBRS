@@ -58,6 +58,7 @@ class EdgeLoss(nn.Module):
         # Sobel filters for edge detection
         sobel_x = torch.tensor([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=torch.float32).view(1, 1, 3, 3)
         sobel_y = torch.tensor([[-1, -2, -1], [0, 0, 0], [1, 2, 1]], dtype=torch.float32).view(1, 1, 3, 3)
+        # Register as buffers so they move to the correct device automatically
         self.register_buffer('sobel_x', sobel_x)
         self.register_buffer('sobel_y', sobel_y)
     
@@ -69,8 +70,12 @@ class EdgeLoss(nn.Module):
         else:
             gray = img
         
-        edge_x = F.conv2d(gray, self.sobel_x.repeat(gray.shape[1], 1, 1, 1), padding=1, groups=gray.shape[1])
-        edge_y = F.conv2d(gray, self.sobel_y.repeat(gray.shape[1], 1, 1, 1), padding=1, groups=gray.shape[1])
+        # Ensure filters are on the same device as input
+        sobel_x = self.sobel_x.to(img.device)
+        sobel_y = self.sobel_y.to(img.device)
+        
+        edge_x = F.conv2d(gray, sobel_x.repeat(gray.shape[1], 1, 1, 1), padding=1, groups=gray.shape[1])
+        edge_y = F.conv2d(gray, sobel_y.repeat(gray.shape[1], 1, 1, 1), padding=1, groups=gray.shape[1])
         edges = torch.sqrt(edge_x**2 + edge_y**2 + 1e-6)
         return edges
     
