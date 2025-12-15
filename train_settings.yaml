@@ -2,7 +2,7 @@ project_name: "MBRS"
 with_diffusion: true
 only_decoder: false
 epoch_number: 101
-batch_size: 32
+batch_size: 16
 train_continue: false
 train_continue_path: "/"
 train_continue_epoch: 0

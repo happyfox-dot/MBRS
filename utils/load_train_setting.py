@@ -27,9 +27,9 @@ train_continue = settings.train_continue
 train_continue_path = settings.train_continue_path
 train_continue_epoch = settings.train_continue_epoch
 save_images_number = settings.save_images_number
-lr = settings.lr
+lr = settings.lr  # OmegaConf automatically handles type conversion
 H, W, message_length = settings.H, settings.W, settings.message_length,
-noise_layers = settings.noise_layers
+noise_layers = list(settings.noise_layers)  # Convert to native Python list
 
 '''
 file preparing

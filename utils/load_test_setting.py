@@ -26,7 +26,7 @@ strength_factor = settings.strength_factor
 save_images_number = settings.save_images_number
 lr = 1e-3
 H, W, message_length = settings.H, settings.W, settings.message_length
-noise_layers = settings.noise_layers
+noise_layers = list(settings.noise_layers)  # Convert to native Python list
 
 result_folder = "results/" + settings.result_folder
 test_base = "/test_"
