@@ -92,10 +92,13 @@ class Network:
 			self.opt_encoder_decoder.step()
 
 			# psnr
-			psnr = kornia.losses.psnr_loss(encoded_images.detach(), images, 2)
+			# psnr = kornia.losses.psnr_loss(encoded_images.detach(), images, 2)
 
 			# ssim
-			ssim = 1 - 2 * kornia.losses.ssim(encoded_images.detach(), images, window_size=5, reduction="mean")
+			# ssim = 1 - 2 * kornia.losses.ssim(encoded_images.detach(), images, window_size=5, reduction="mean")
+			psnr = kornia.metrics.psnr(encoded_images.detach(), images, 2).mean().item()
+
+			ssim = kornia.metrics.ssim(encoded_images.detach(), images, window_size=5).mean().item()
 
 		'''
 		decoded message error rate
@@ -135,11 +138,13 @@ class Network:
 			self.opt_encoder_decoder.step()
 
 			# psnr
-			psnr = kornia.losses.psnr_loss(encoded_images.detach(), images, 2)
+			# psnr = kornia.losses.psnr_loss(encoded_images.detach(), images, 2)
 
-			# ssim
-			ssim = 1 - 2 * kornia.losses.ssim(encoded_images.detach(), images, window_size=5, reduction="mean")
+			# # ssim
+			# ssim = 1 - 2 * kornia.losses.ssim(encoded_images.detach(), images, window_size=5, reduction="mean")
+			psnr = kornia.metrics.psnr(encoded_images.detach(), images, 2).mean().item()
 
+			ssim = kornia.metrics.ssim(encoded_images.detach(), images, window_size=5).mean().item()
 		'''
 		decoded message error rate
 		'''
@@ -197,10 +202,13 @@ class Network:
 					 self.decoder_weight * g_loss_on_decoder
 
 			# psnr
-			psnr = kornia.losses.psnr_loss(encoded_images.detach(), images, 2)
+			# psnr = kornia.losses.psnr_loss(encoded_images.detach(), images, 2)
 
 			# ssim
-			ssim = 1 - 2 * kornia.losses.ssim(encoded_images.detach(), images, window_size=5, reduction="mean")
+			# ssim = 1 - 2 * kornia.losses.ssim(encoded_images.detach(), images, window_size=5, reduction="mean")
+			psnr = kornia.metrics.psnr(encoded_images.detach(), images, 2).mean().item()
+
+			ssim = kornia.metrics.ssim(encoded_images.detach(), images, window_size=5).mean().item()
 
 		'''
 		decoded message error rate

@@ -119,7 +119,14 @@ Please cite our paper if you find this repo useful!
 
 
 
+# 训练（使用默认配置）
+python train.py
 
+# 训练（指定配置文件）
+python train.py --config your_train_config.yaml
 
-Contact: [jzy_ustc@mail.ustc.edu.cn](mailto:jzy_ustc@mail.ustc.edu.cn)
+# 测试（使用默认配置）
+python test.py
 
+# 测试（指定配置文件）
+python test.py --config your_test_config.yaml

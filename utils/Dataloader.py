@@ -10,7 +10,7 @@ from torch.utils.data import Dataset
 
 class MBRSDataset(Dataset):
 
-	def __init__(self, path, H=256, W=256):
+	def __init__(self, path, H=256, W=256,nums = None):
 		super(MBRSDataset, self).__init__()
 		self.H = H
 		self.W = W
@@ -22,6 +22,7 @@ class MBRSDataset(Dataset):
 			transforms.ToTensor(),
 			transforms.Normalize([0.5, 0.5, 0.5], [0.5, 0.5, 0.5])
 		])
+		self.nums = nums 
 
 	def transform_image(self, image):
 
@@ -47,4 +48,6 @@ class MBRSDataset(Dataset):
 			index += 1
 
 	def __len__(self):
+		if self.nums != None:
+			return self.nums
 		return len(self.list)

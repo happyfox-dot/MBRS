@@ -1,13 +1,21 @@
 from .settings import *
 import os
 import time
+import argparse
+
+'''
+parse arguments
+'''
+parser = argparse.ArgumentParser(description='MBRS Testing')
+parser.add_argument('--config', type=str, default='test_settings.yaml', help='Path to the testing config file')
+args = parser.parse_args()
 
 '''
 params setting
 '''
-filename = "test_settings.json"
-settings = JsonConfig()
-settings.load_json_file(filename)
+config_file = args.config
+settings = YamlConfig()
+settings.load_yaml_file(config_file)
 
 with_diffusion = settings.with_diffusion
 
@@ -24,7 +32,7 @@ result_folder = "results/" + settings.result_folder
 test_base = "/test_"
 for layer in settings.noise_layers:
 	test_base += layer + "_"
-test_param = result_folder + test_base + "s{}_params.json".format(strength_factor)
+test_param = result_folder + test_base + "s{}_params.yaml".format(strength_factor)
 test_log = result_folder + test_base + "s{}_log.txt".format(strength_factor)
 with open(test_param, "w") as file:
 	content = ""
@@ -32,7 +40,7 @@ with open(test_param, "w") as file:
 		content += item[0] + " = " + str(item[1]) + "\n"
 	print(content)
 
-	with open(filename, "r") as setting_file:
+	with open(config_file, "r") as setting_file:
 		content = setting_file.read()
 		file.write(content)
 

@@ -14,8 +14,8 @@ network = Network(H, W, message_length, noise_layers, device, batch_size, lr, wi
 EC_path = result_folder + "models/EC_" + str(model_epoch) + ".pth"
 network.load_model_ed(EC_path)
 
-test_dataset = MBRSDataset(os.path.join(dataset_path, "test"), H, W)
-test_dataloader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=0, pin_memory=True)
+test_dataset = MBRSDataset(os.path.join(dataset_path, "val"), H, W)
+test_dataloader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=4, pin_memory=True)
 
 print("\nStart Testing : \n\n")
 
@@ -51,11 +51,9 @@ for i, images in enumerate(test_dataloader):
 
 		decoded_messages = network.encoder_decoder.module.decoder(noised_images)
 
-		# psnr
-		psnr = kornia.losses.psnr_loss(encoded_images.detach(), images, 2).item()
+		psnr = kornia.metrics.psnr(encoded_images.detach(), images, 2).mean().item()
 
-		# ssim
-		ssim = 1 - 2 * kornia.losses.ssim(encoded_images.detach(), images, window_size=5, reduction="mean").item()
+		ssim = kornia.metrics.ssim(encoded_images.detach(), images, window_size=5).mean().item()
 
 	'''
 	decoded message error rate

@@ -1,12 +1,20 @@
 from .settings import *
 import os
 import time
+import argparse
+
+'''
+parse arguments
+'''
+parser = argparse.ArgumentParser(description='MBRS Training')
+parser.add_argument('--config', type=str, default='train_settings.yaml', help='Path to the training config file')
+args = parser.parse_args()
 
 '''
 params setting
 '''
-settings = JsonConfig()
-settings.load_json_file("train_settings.json")
+settings = YamlConfig()
+settings.load_yaml_file(args.config)
 
 with_diffusion = settings.with_diffusion
 only_decoder = settings.only_decoder
