@@ -1,6 +1,8 @@
 from torch.utils.data import DataLoader
 from utils import *
 from network.Network import *
+from tqdm import tqdm
+from tensorboardX import SummaryWriter
 
 from utils.load_train_setting import *
 
@@ -22,6 +24,9 @@ if train_continue:
 	EC_path = "results/" + train_continue_path + "/models/EC_" + str(train_continue_epoch) + ".pth"
 	D_path = "results/" + train_continue_path + "/models/D_" + str(train_continue_epoch) + ".pth"
 	network.load_model(EC_path, D_path)
+
+# Initialize TensorBoard writer
+writer = SummaryWriter(log_dir=result_folder + "tensorboard/")
 
 print("\nStart training : \n\n")
 
@@ -47,7 +52,8 @@ for epoch in range(epoch_number):
 	train
 	'''
 	num = 0
-	for _, images, in enumerate(train_dataloader):
+	train_pbar = tqdm(train_dataloader, desc=f"Epoch {epoch} [Train]", leave=True)
+	for _, images, in enumerate(train_pbar):
 		image = images.to(device)
 		message = torch.Tensor(np.random.choice([0, 1], (image.shape[0], message_length))).to(device)
 
@@ -58,12 +64,24 @@ for epoch in range(epoch_number):
 
 		num += 1
 
+		# Update progress bar with current metrics
+		train_pbar.set_postfix({
+			"err": f"{running_result['error_rate']/num:.4f}",
+			"psnr": f"{running_result['psnr']/num:.2f}",
+			"ssim": f"{running_result['ssim']/num:.4f}",
+			"g_loss": f"{running_result['g_loss']/num:.4f}"
+		})
+
 	'''
 	train results
 	'''
-	content = "Epoch " + str(epoch) + " : " + str(int(time.time() - start_time)) + "\n"
+	train_time = int(time.time() - start_time)
+	content = "Epoch " + str(epoch) + " : " + str(train_time) + "s\n"
 	for key in running_result:
-		content += key + "=" + str(running_result[key] / num) + ","
+		avg_value = running_result[key] / num
+		content += key + "=" + str(avg_value) + ","
+		# Log to TensorBoard
+		writer.add_scalar(f"train/{key}", avg_value, epoch)
 	content += "\n"
 
 	with open(result_folder + "/train_log.txt", "a") as file:
@@ -92,7 +110,8 @@ for epoch in range(epoch_number):
 	saved_all = None
 
 	num = 0
-	for i, images in enumerate(val_dataloader):
+	val_pbar = tqdm(val_dataloader, desc=f"Epoch {epoch} [Val]", leave=True)
+	for i, images in enumerate(val_pbar):
 		image = images.to(device)
 		message = torch.Tensor(np.random.choice([0, 1], (image.shape[0], message_length))).to(device)
 
@@ -102,6 +121,13 @@ for epoch in range(epoch_number):
 			val_result[key] += float(result[key])
 
 		num += 1
+
+		# Update progress bar with current metrics
+		val_pbar.set_postfix({
+			"err": f"{val_result['error_rate']/num:.4f}",
+			"psnr": f"{val_result['psnr']/num:.2f}",
+			"ssim": f"{val_result['ssim']/num:.4f}"
+		})
 
 		if i in saved_iterations:
 			if saved_all is None:
@@ -114,9 +140,13 @@ for epoch in range(epoch_number):
 	'''
 	validation results
 	'''
-	content = "Epoch " + str(epoch) + " : " + str(int(time.time() - start_time)) + "\n"
+	val_time = int(time.time() - start_time)
+	content = "Epoch " + str(epoch) + " : " + str(val_time) + "s\n"
 	for key in val_result:
-		content += key + "=" + str(val_result[key] / num) + ","
+		avg_value = val_result[key] / num
+		content += key + "=" + str(avg_value) + ","
+		# Log to TensorBoard
+		writer.add_scalar(f"val/{key}", avg_value, epoch)
 	content += "\n"
 
 	with open(result_folder + "/val_log.txt", "a") as file:
@@ -130,3 +160,6 @@ for epoch in range(epoch_number):
 	path_encoder_decoder = path_model + "EC_" + str(epoch) + ".pth"
 	path_discriminator = path_model + "D_" + str(epoch) + ".pth"
 	network.save_model(path_encoder_decoder, path_discriminator)
+
+# Close TensorBoard writer
+writer.close()
