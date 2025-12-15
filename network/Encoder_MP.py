@@ -26,8 +26,24 @@ class Encoder_MP(nn.Module):
 		self.message_first_layer = SENet(channels, channels, blocks=blocks)
 
 		self.after_concat_layer = ConvBNRelu(2 * channels, channels)
-
-		self.final_layer = nn.Conv2d(channels + 3, 3, kernel_size=1)
+		
+		# Use multiple layers for smoother watermark embedding
+		self.refinement_layers = nn.Sequential(
+			ConvBNRelu(channels, channels),
+			ConvBNRelu(channels, channels)
+		)
+		
+		# Use tanh to limit the watermark strength for better invisibility
+		self.final_layer = nn.Sequential(
+			nn.Conv2d(channels + 3, channels, kernel_size=3, padding=1),
+			nn.BatchNorm2d(channels),
+			nn.ReLU(inplace=True),
+			nn.Conv2d(channels, 3, kernel_size=1),
+			nn.Tanh()  # Limit output to [-1, 1], will be scaled
+		)
+		
+		# Learnable scaling factor for watermark strength
+		self.watermark_scale = nn.Parameter(torch.tensor(0.1))
 
 	def forward(self, image, message):
 		# first Conv part of Encoder
@@ -45,12 +61,22 @@ class Encoder_MP(nn.Module):
 
 		# second Conv part of Encoder
 		intermediate3 = self.after_concat_layer(concat1)
+		
+		# Refinement for smoother embedding
+		intermediate3 = self.refinement_layers(intermediate3)
 
-		# skip connection
+		# skip connection with residual learning
 		concat2 = torch.cat([intermediate3, image], dim=1)
 
-		# last Conv part of Encoder
-		output = self.final_layer(concat2)
+		# last Conv part of Encoder with tanh activation
+		watermark_residual = self.final_layer(concat2)
+		
+		# Add watermark as residual with learnable scaling
+		# This allows the model to learn the optimal watermark strength
+		output = image + self.watermark_scale * watermark_residual
+		
+		# Clamp to valid image range [0, 1]
+		output = torch.clamp(output, 0, 1)
 
 		return output
 
@@ -78,8 +104,24 @@ class Encoder_MP_Diffusion(nn.Module):
 		self.message_first_layer = SENet(channels, channels, blocks=blocks)
 
 		self.after_concat_layer = ConvBNRelu(2 * channels, channels)
-
-		self.final_layer = nn.Conv2d(channels + 3, 3, kernel_size=1)
+		
+		# Use multiple layers for smoother watermark embedding
+		self.refinement_layers = nn.Sequential(
+			ConvBNRelu(channels, channels),
+			ConvBNRelu(channels, channels)
+		)
+		
+		# Use tanh to limit the watermark strength for better invisibility
+		self.final_layer = nn.Sequential(
+			nn.Conv2d(channels + 3, channels, kernel_size=3, padding=1),
+			nn.BatchNorm2d(channels),
+			nn.ReLU(inplace=True),
+			nn.Conv2d(channels, 3, kernel_size=1),
+			nn.Tanh()  # Limit output to [-1, 1], will be scaled
+		)
+		
+		# Learnable scaling factor for watermark strength
+		self.watermark_scale = nn.Parameter(torch.tensor(0.1))
 
 	def forward(self, image, message):
 		# first Conv part of Encoder
@@ -99,11 +141,21 @@ class Encoder_MP_Diffusion(nn.Module):
 
 		# second Conv part of Encoder
 		intermediate3 = self.after_concat_layer(concat1)
+		
+		# Refinement for smoother embedding
+		intermediate3 = self.refinement_layers(intermediate3)
 
-		# skip connection
+		# skip connection with residual learning
 		concat2 = torch.cat([intermediate3, image], dim=1)
 
-		# last Conv part of Network
-		output = self.final_layer(concat2)
+		# last Conv part of Network with tanh activation
+		watermark_residual = self.final_layer(concat2)
+		
+		# Add watermark as residual with learnable scaling
+		# This allows the model to learn the optimal watermark strength
+		output = image + self.watermark_scale * watermark_residual
+		
+		# Clamp to valid image range [0, 1]
+		output = torch.clamp(output, 0, 1)
 
 		return output

@@ -30,6 +30,7 @@ save_images_number = settings.save_images_number
 lr = settings.lr  # OmegaConf automatically handles type conversion
 H, W, message_length = settings.H, settings.W, settings.message_length,
 noise_layers = list(settings.noise_layers)  # Convert to native Python list
+use_enhanced_loss = getattr(settings, 'use_enhanced_loss', True)  # Default to True if not specified
 
 '''
 file preparing

@@ -12,7 +12,16 @@ train
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-network = Network(H, W, message_length, noise_layers, device, batch_size, lr, with_diffusion, only_decoder)
+# Use enhanced loss based on configuration
+network = Network(H, W, message_length, noise_layers, device, batch_size, lr, with_diffusion, only_decoder, use_enhanced_loss=use_enhanced_loss)
+
+# Add learning rate scheduler
+scheduler_ed = torch.optim.lr_scheduler.ReduceLROnPlateau(
+    network.opt_encoder_decoder, mode='min', factor=0.5, patience=5, verbose=True
+)
+scheduler_d = torch.optim.lr_scheduler.ReduceLROnPlateau(
+    network.opt_discriminator, mode='min', factor=0.5, patience=5, verbose=True
+)
 
 train_dataset = MBRSDataset(os.path.join(dataset_path, "train"), H, W, nums = 1000 )
 train_dataloader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=8, pin_memory=True)
@@ -63,6 +72,10 @@ for epoch in range(epoch_number):
 			running_result[key] += float(result[key])
 
 		num += 1
+
+		# Update adaptive loss weights if using enhanced loss
+		if hasattr(network, 'adaptive_weights'):
+			network.adaptive_weights.update(result, epoch)
 
 		# Update progress bar with current metrics
 		train_pbar.set_postfix({
@@ -152,6 +165,11 @@ for epoch in range(epoch_number):
 	with open(result_folder + "/val_log.txt", "a") as file:
 		file.write(content)
 	print(content)
+
+	# Update learning rate schedulers
+	avg_val_loss = val_result['g_loss'] / num
+	scheduler_ed.step(avg_val_loss)
+	scheduler_d.step(avg_val_loss)
 
 	'''
 	save model

@@ -12,6 +12,7 @@ H: 128
 W: 128
 message_length: 30
 lr: 1e-3
+use_enhanced_loss: true  # Enable enhanced loss functions (perceptual loss, SSIM loss, adaptive weights)
 noise_layers:
   # - "Combined([JpegMask(50),Jpeg(50),Identity()])"
   - "Combined([Identity(), ScreenShooting()])"

@@ -1,13 +1,15 @@
 from .Encoder_MP_Decoder import *
 from .Discriminator import Discriminator
+from .losses import CombinedLoss, AdaptiveLossWeights
 
 
 class Network:
 
 	def __init__(self, H, W, message_length, noise_layers, device, batch_size, lr, with_diffusion=False,
-				 only_decoder=False):
+				 only_decoder=False, use_enhanced_loss=True):
 		# device
 		self.device = device
+		self.use_enhanced_loss = use_enhanced_loss
 
 		# network
 		if not with_diffusion:
@@ -34,11 +36,28 @@ class Network:
 			filter(lambda p: p.requires_grad, self.encoder_decoder.parameters()), lr=lr)
 		self.opt_discriminator = torch.optim.Adam(self.discriminator.parameters(), lr=lr)
 
-		# loss function
-		self.criterion_BCE = nn.BCEWithLogitsLoss().to(device)
-		self.criterion_MSE = nn.MSELoss().to(device)
+		# Enhanced loss functions
+		if use_enhanced_loss:
+			# Enable all loss components for better invisibility
+			self.combined_loss = CombinedLoss(
+				device, 
+				use_perceptual=True, 
+				use_ssim=True,
+				use_edge=True,  # Edge-preserving loss
+				use_freq=False  # Frequency loss (can be enabled if needed)
+			)
+			# Adjust weights to emphasize visual quality
+			self.adaptive_weights = AdaptiveLossWeights({
+				'discriminator': 0.0001,  # Keep discriminator weight low
+				'encoder': 2.0,  # Increased encoder weight for better invisibility
+				'decoder': 10.0  # Keep decoder weight high for accuracy
+			})
+		else:
+			# Original loss functions
+			self.criterion_BCE = nn.BCEWithLogitsLoss().to(device)
+			self.criterion_MSE = nn.MSELoss().to(device)
 
-		# weight of encoder-decoder loss
+		# weight of encoder-decoder loss (used if not using enhanced loss)
 		self.discriminator_weight = 0.0001
 		self.encoder_weight = 1
 		self.decoder_weight = 10
@@ -59,14 +78,21 @@ class Network:
 
 			# RAW : target label for image should be "cover"(1)
 			d_label_cover = self.discriminator(images)
-			d_cover_loss = self.criterion_BCE(d_label_cover, self.label_cover[:d_label_cover.shape[0]])
+			if self.use_enhanced_loss:
+				d_cover_loss = self.combined_loss.bce_loss(d_label_cover, self.label_cover[:d_label_cover.shape[0]])
+			else:
+				d_cover_loss = self.criterion_BCE(d_label_cover, self.label_cover[:d_label_cover.shape[0]])
 			d_cover_loss.backward()
 
 			# GAN : target label for encoded image should be "encoded"(0)
 			d_label_encoded = self.discriminator(encoded_images.detach())
-			d_encoded_loss = self.criterion_BCE(d_label_encoded, self.label_encoded[:d_label_encoded.shape[0]])
+			if self.use_enhanced_loss:
+				d_encoded_loss = self.combined_loss.bce_loss(d_label_encoded, self.label_encoded[:d_label_encoded.shape[0]])
+			else:
+				d_encoded_loss = self.criterion_BCE(d_label_encoded, self.label_encoded[:d_label_encoded.shape[0]])
 			d_encoded_loss.backward()
-
+			# Gradient clipping for stability
+			torch.nn.utils.clip_grad_norm_(self.discriminator.parameters(), max_norm=1.0)
 			self.opt_discriminator.step()
 
 			'''
@@ -76,19 +102,36 @@ class Network:
 
 			# GAN : target label for encoded image should be "cover"(0)
 			g_label_decoded = self.discriminator(encoded_images)
-			g_loss_on_discriminator = self.criterion_BCE(g_label_decoded, self.label_cover[:g_label_decoded.shape[0]])
+			if self.use_enhanced_loss:
+				g_loss_on_discriminator = self.combined_loss.bce_loss(g_label_decoded, self.label_cover[:g_label_decoded.shape[0]])
+			else:
+				g_loss_on_discriminator = self.criterion_BCE(g_label_decoded, self.label_cover[:g_label_decoded.shape[0]])
 
 			# RAW : the encoded image should be similar to cover image
-			g_loss_on_encoder = self.criterion_MSE(encoded_images, images)
+			if self.use_enhanced_loss:
+				g_loss_on_encoder = self.combined_loss.encoder_loss(encoded_images, images)
+			else:
+				g_loss_on_encoder = self.criterion_MSE(encoded_images, images)
 
 			# RESULT : the decoded message should be similar to the raw message
-			g_loss_on_decoder = self.criterion_MSE(decoded_messages, messages)
+			if self.use_enhanced_loss:
+				g_loss_on_decoder = self.combined_loss.decoder_loss(decoded_messages, messages)
+			else:
+				g_loss_on_decoder = self.criterion_MSE(decoded_messages, messages)
 
-			# full loss
-			g_loss = self.discriminator_weight * g_loss_on_discriminator + self.encoder_weight * g_loss_on_encoder + \
-					 self.decoder_weight * g_loss_on_decoder
+			# full loss with adaptive weights
+			if self.use_enhanced_loss:
+				weights = self.adaptive_weights.get_weights()
+				g_loss = weights['discriminator'] * g_loss_on_discriminator + \
+						 weights['encoder'] * g_loss_on_encoder + \
+						 weights['decoder'] * g_loss_on_decoder
+			else:
+				g_loss = self.discriminator_weight * g_loss_on_discriminator + self.encoder_weight * g_loss_on_encoder + \
+						 self.decoder_weight * g_loss_on_decoder
 
 			g_loss.backward()
+			# Gradient clipping for stability
+			torch.nn.utils.clip_grad_norm_(self.encoder_decoder.parameters(), max_norm=1.0)
 			self.opt_encoder_decoder.step()
 
 			# psnr
@@ -132,7 +175,10 @@ class Network:
 			self.opt_encoder_decoder.zero_grad()
 
 			# RESULT : the decoded message should be similar to the raw message
-			g_loss = self.criterion_MSE(decoded_messages, messages)
+			if self.use_enhanced_loss:
+				g_loss = self.combined_loss.decoder_loss(decoded_messages, messages)
+			else:
+				g_loss = self.criterion_MSE(decoded_messages, messages)
 
 			g_loss.backward()
 			self.opt_encoder_decoder.step()
@@ -177,11 +223,17 @@ class Network:
 			'''
 			# RAW : target label for image should be "cover"(1)
 			d_label_cover = self.discriminator(images)
-			d_cover_loss = self.criterion_BCE(d_label_cover, self.label_cover[:d_label_cover.shape[0]])
+			if self.use_enhanced_loss:
+				d_cover_loss = self.combined_loss.bce_loss(d_label_cover, self.label_cover[:d_label_cover.shape[0]])
+			else:
+				d_cover_loss = self.criterion_BCE(d_label_cover, self.label_cover[:d_label_cover.shape[0]])
 
 			# GAN : target label for encoded image should be "encoded"(0)
 			d_label_encoded = self.discriminator(encoded_images.detach())
-			d_encoded_loss = self.criterion_BCE(d_label_encoded, self.label_encoded[:d_label_encoded.shape[0]])
+			if self.use_enhanced_loss:
+				d_encoded_loss = self.combined_loss.bce_loss(d_label_encoded, self.label_encoded[:d_label_encoded.shape[0]])
+			else:
+				d_encoded_loss = self.criterion_BCE(d_label_encoded, self.label_encoded[:d_label_encoded.shape[0]])
 
 			'''
 			validate encoder and decoder
@@ -189,17 +241,32 @@ class Network:
 
 			# GAN : target label for encoded image should be "cover"(0)
 			g_label_decoded = self.discriminator(encoded_images)
-			g_loss_on_discriminator = self.criterion_BCE(g_label_decoded, self.label_cover[:g_label_decoded.shape[0]])
+			if self.use_enhanced_loss:
+				g_loss_on_discriminator = self.combined_loss.bce_loss(g_label_decoded, self.label_cover[:g_label_decoded.shape[0]])
+			else:
+				g_loss_on_discriminator = self.criterion_BCE(g_label_decoded, self.label_cover[:g_label_decoded.shape[0]])
 
 			# RAW : the encoded image should be similar to cover image
-			g_loss_on_encoder = self.criterion_MSE(encoded_images, images)
+			if self.use_enhanced_loss:
+				g_loss_on_encoder = self.combined_loss.encoder_loss(encoded_images, images)
+			else:
+				g_loss_on_encoder = self.criterion_MSE(encoded_images, images)
 
 			# RESULT : the decoded message should be similar to the raw message
-			g_loss_on_decoder = self.criterion_MSE(decoded_messages, messages)
+			if self.use_enhanced_loss:
+				g_loss_on_decoder = self.combined_loss.decoder_loss(decoded_messages, messages)
+			else:
+				g_loss_on_decoder = self.criterion_MSE(decoded_messages, messages)
 
 			# full loss
-			g_loss = self.discriminator_weight * g_loss_on_discriminator + self.encoder_weight * g_loss_on_encoder + \
-					 self.decoder_weight * g_loss_on_decoder
+			if self.use_enhanced_loss:
+				weights = self.adaptive_weights.get_weights()
+				g_loss = weights['discriminator'] * g_loss_on_discriminator + \
+						 weights['encoder'] * g_loss_on_encoder + \
+						 weights['decoder'] * g_loss_on_decoder
+			else:
+				g_loss = self.discriminator_weight * g_loss_on_discriminator + self.encoder_weight * g_loss_on_encoder + \
+						 self.decoder_weight * g_loss_on_decoder
 
 			# psnr
 			# psnr = kornia.losses.psnr_loss(encoded_images.detach(), images, 2)
